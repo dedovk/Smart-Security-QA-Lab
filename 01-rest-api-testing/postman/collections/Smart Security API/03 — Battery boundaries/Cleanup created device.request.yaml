@@ -1,0 +1,36 @@
+$kind: http-request
+description: ""
+url: "{{base_url}}/devices/{{boundary_device_id}}"
+method: DELETE
+scripts:
+  - type: beforeRequest
+    code: "if (!pm.collectionVariables.get(\"boundary_device_id\")) {\r
+
+      \    pm.execution.skipRequest();\r
+
+      }"
+    language: text/javascript
+  - type: afterResponse
+    code: "pm.test(\"Cleanup returns 204\", function () {\r
+
+      \    pm.response.to.have.status(204);\r
+
+      });\r
+
+      \r
+
+      pm.test(\"Cleanup response body is empty\", function () {\r
+
+      \    pm.expect(pm.response.text()).to.eql(\"\");\r
+
+      });\r
+
+      \r
+
+      if (pm.response.code === 204) {\r
+
+      \    pm.collectionVariables.unset(\"boundary_device_id\");\r
+
+      }"
+    language: text/javascript
+order: 1526123893622845

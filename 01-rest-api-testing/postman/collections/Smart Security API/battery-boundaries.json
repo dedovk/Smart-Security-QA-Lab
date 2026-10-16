@@ -1,0 +1,32 @@
+[
+    {
+        "case": "below minimum",
+        "battery": -1,
+        "expected_status": 422
+    },
+    {
+        "case": "minimum",
+        "battery": 0,
+        "expected_status": 201
+    },
+    {
+        "case": "above minimum",
+        "battery": 1,
+        "expected_status": 201
+    },
+    {
+        "case": "below maximum",
+        "battery": 99,
+        "expected_status": 201
+    },
+    {
+        "case": "maximum",
+        "battery": 100,
+        "expected_status": 201
+    },
+    {
+        "case": "above maximum",
+        "battery": 101,
+        "expected_status": 422
+    }
+]

@@ -1,0 +1,112 @@
+$kind: http-request
+url: "{{base_url}}/devices"
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \  \"name\": \"Boundary Sensor\",\r
+
+    \  \"type\": \"motion\",\r
+
+    \  \"battery\": {{battery}}\r
+
+    }"
+scripts:
+  - type: beforeRequest
+    code: "pm.collectionVariables.unset(\"boundary_device_id\");\r
+
+      \r
+
+      const cases = JSON.parse(\r
+
+      \    pm.collectionVariables.get(\"battery_cases\")\r
+
+      );\r
+
+      \r
+
+      const current = cases[pm.info.iteration];\r
+
+      \r
+
+      if (!current) {\r
+
+      \    throw new Error(\"No test data for this iteration. Use 6 iterations.\");\r
+
+      }\r
+
+      \r
+
+      pm.variables.set(\"battery\", current.battery);\r
+
+      pm.variables.set(\"boundary_case\", current.case);\r
+
+      pm.variables.set(\"boundary_expected_status\", current.expected_status);"
+    language: text/javascript
+  - type: afterResponse
+    code: "const caseName = pm.variables.get(\"boundary_case\");\r
+
+      const expectedStatus = Number(pm.variables.get(\"boundary_expected_status\"));\r
+
+      const battery = Number(pm.variables.get(\"battery\"));\r
+
+      \r
+
+      pm.test(`${caseName}: status is ${expectedStatus}`, function () {\r
+
+      \    pm.response.to.have.status(expectedStatus);\r
+
+      });\r
+
+      \r
+
+      if (pm.response.code === 201) {\r
+
+      \    const device = pm.response.json();\r
+
+      \r
+
+      \    pm.test(\"Created device has correct battery and ID\", function () {\r
+
+      \        pm.expect(device.battery).to.eql(battery);\r
+
+      \        pm.expect(device.id).to.be.a(\"string\").and.not.empty;\r
+
+      \    });\r
+
+      \r
+
+      \    if (typeof device.id === \"string\" && device.id.length > 0) {\r
+
+      \        pm.collectionVariables.set(\"boundary_device_id\", device.id);\r
+
+      \    }\r
+
+      }\r
+
+      \r
+
+      if (pm.response.code === 422) {\r
+
+      \    pm.test(\"Validation error points to battery\", function () {\r
+
+      \        const errors = pm.response.json().detail;\r
+
+      \        pm.expect(errors).to.be.an(\"array\").and.not.empty;\r
+
+      \r
+
+      \        pm.expect(errors.some(error =>\r
+
+      \            error.loc[0] === \"body\" &&\r
+
+      \            error.loc[1] === \"battery\"\r
+
+      \        )).to.eql(true);\r
+
+      \    });\r
+
+      }"
+    language: text/javascript
+order: 1791376020639

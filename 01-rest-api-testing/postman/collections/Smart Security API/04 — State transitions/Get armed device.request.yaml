@@ -1,0 +1,30 @@
+$kind: http-request
+url: "{{base_url}}/devices/{{device_id}}"
+method: GET
+scripts:
+  - type: afterResponse
+    code: "pm.test(\"Status is 200\", function () {\r
+
+      \    pm.response.to.have.status(200);\r
+
+      });\r
+
+      \r
+
+      pm.test(\"Correct device is armed\", function () {\r
+
+      \    const device = pm.response.json();\r
+
+      \r
+
+      \    pm.expect(device.id).to.eql(\r
+
+      \        pm.collectionVariables.get(\"device_id\")\r
+
+      \    );\r
+
+      \    pm.expect(device.armed).to.eql(true);\r
+
+      });"
+    language: text/javascript
+order: 3000

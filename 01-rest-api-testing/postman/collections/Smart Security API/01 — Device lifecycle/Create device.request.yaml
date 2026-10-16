@@ -1,0 +1,69 @@
+$kind: http-request
+description: ""
+url: "{{base_url}}/devices"
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \  \"name\": \"  Door Sensor  \",\r
+
+    \  \"type\": \"door\",\r
+
+    \  \"battery\": 90\r
+
+    }"
+scripts:
+  - type: beforeRequest
+    code: ""
+    language: text/javascript
+  - type: afterResponse
+    code: "pm.collectionVariables.unset(\"device_id\");\r
+
+      \r
+
+      pm.test(\"Status is 201\", function () {\r
+
+      \    pm.response.to.have.status(201);\r
+
+      });\r
+
+      \r
+
+      if (pm.response.code === 201) {\r
+
+      \    const device = pm.response.json();\r
+
+      \r
+
+      \    pm.test(\"Device data is correct\", function () {\r
+
+      \        pm.expect(device.name).to.eql(\"Door Sensor\");\r
+
+      \        pm.expect(device.type).to.eql(\"door\");\r
+
+      \        pm.expect(device.battery).to.eql(90);\r
+
+      \        pm.expect(device.armed).to.eql(false);\r
+
+      \    });\r
+
+      \r
+
+      \    pm.test(\"Device ID is present\", function () {\r
+
+      \        pm.expect(device.id).to.be.a(\"string\").and.not.empty;\r
+
+      \    });\r
+
+      \r
+
+      \    if (typeof device.id === \"string\" && device.id.length > 0) {\r
+
+      \        pm.collectionVariables.set(\"device_id\", device.id);\r
+
+      \    }\r
+
+      }"
+    language: text/javascript
+order: 2000

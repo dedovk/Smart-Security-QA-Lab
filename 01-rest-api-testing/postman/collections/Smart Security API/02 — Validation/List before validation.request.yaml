@@ -1,0 +1,41 @@
+$kind: http-request
+description: ""
+url: "{{base_url}}/devices"
+method: GET
+scripts:
+  - type: afterResponse
+    code: "pm.collectionVariables.unset(\"devices_before_validation\");\r
+
+      \r
+
+      pm.test(\"Status is 200\", function () {\r
+
+      \    pm.response.to.have.status(200);\r
+
+      });\r
+
+      \r
+
+      pm.test(\"Save current devices\", function () {\r
+
+      \    pm.response.to.have.status(200);\r
+
+      \r
+
+      \    const devices = pm.response.json();\r
+
+      \    pm.expect(devices).to.be.an(\"array\");\r
+
+      \r
+
+      \    pm.collectionVariables.set(\r
+
+      \        \"devices_before_validation\",\r
+
+      \        JSON.stringify(devices)\r
+
+      \    );\r
+
+      });"
+    language: text/javascript
+order: 1000

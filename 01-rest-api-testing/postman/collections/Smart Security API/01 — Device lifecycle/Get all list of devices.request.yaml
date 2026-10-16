@@ -1,0 +1,35 @@
+$kind: http-request
+description: ""
+url: "{{base_url}}/devices"
+method: GET
+scripts:
+  - type: afterResponse
+    code: "pm.test(\"Status is 200\", function () {\r
+
+      \    pm.response.to.have.status(200);\r
+
+      });\r
+
+      \r
+
+      pm.test(\"Deleted device is absent from the list\", function () {\r
+
+      \    const id = pm.collectionVariables.get(\"device_id\");\r
+
+      \    pm.expect(id).to.be.a(\"string\").and.not.empty;\r
+
+      \r
+
+      \    const devices = pm.response.json();\r
+
+      \    pm.expect(devices).to.be.an(\"array\");\r
+
+      \r
+
+      \    const ids = devices.map(device => device.id);\r
+
+      \    pm.expect(ids).to.not.include(id);\r
+
+      });"
+    language: text/javascript
+order: 6000

@@ -1,0 +1,50 @@
+$kind: http-request
+description: ""
+url: "{{base_url}}/devices"
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \  \"name\": \"Door Sensor\",\r
+
+    \  \"type\": \"door\",\r
+
+    \  \"battery\": false\r
+
+    }"
+scripts:
+  - type: afterResponse
+    code: "pm.test(\"Status is 422\", function () {\r
+
+      \    pm.response.to.have.status(422);\r
+
+      });\r
+
+      \r
+
+      pm.test(\"Validation error points to battery\", function () {\r
+
+      \    const body = pm.response.json();\r
+
+      \r
+
+      \    pm.expect(body.detail).to.be.an(\"array\").and.not.empty;\r
+
+      \r
+
+      \    const hasBatteryError = body.detail.some(error =>\r
+
+      \        error.loc[0] === \"body\" &&\r
+
+      \        error.loc[1] === \"battery\"\r
+
+      \    );\r
+
+      \r
+
+      \    pm.expect(hasBatteryError).to.eql(true);\r
+
+      });"
+    language: text/javascript
+order: 3000
