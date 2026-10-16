@@ -1,14 +1,51 @@
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
+from pymongo.errors import ConnectionFailure
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from contextlib import asynccontextmanager
+
+from pymongo import MongoClient, ReturnDocument
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    client = MongoClient(
+        "mongodb://127.0.0.1:27017",
+        serverSelectionTimeoutMS=3000,
+    )
+
+    try:
+        client.admin.command("ping")
+
+        collection = client["smart_security"]["devices"]
+        collection.create_index("id", unique=True)
+
+        app.state.devices = collection
+        yield
+    finally:
+        client.close()
+
 
 app = FastAPI(
     title="Smart Security QA Lab",
     description="This is a REST API for testing purposes.",
     version="1.0.0",
+    lifespan=lifespan,
 )
+
+
+@app.exception_handler(ConnectionFailure)
+async def database_connection_error(
+    request: Request,
+    exc: ConnectionFailure,
+):
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "Database temporarily unavailable"},
+    )
 
 
 class HealthResponse(BaseModel):
@@ -36,9 +73,6 @@ class DeviceResponse(DeviceCreate):
     armed: bool
 
 
-devices: dict[str, DeviceResponse] = {}
-
-
 @app.get("/health", response_model=HealthResponse)
 def health():
     return {"status": "ok"}
@@ -51,46 +85,62 @@ def create_device(payload: DeviceCreate):
         id=str(uuid4()),
         armed=False,
     )
-    devices[device.id] = device
+
+    app.state.devices.insert_one(device.model_dump())
     return device
 
 
 @app.get("/devices", response_model=list[DeviceResponse])
 def list_devices():
-    return list(devices.values())
+    return list(app.state.devices.find({}, {"_id": 0}))
 
 
 @app.get("/devices/{device_id}", response_model=DeviceResponse)
 def get_device(device_id: str):
-    if device_id not in devices:
+    device = app.state.devices.find_one(
+        {"id": device_id},
+        {"_id": 0},
+    )
+
+    if device is None:
         raise HTTPException(status_code=404, detail="Device not found")
 
-    return devices[device_id]
+    return device
 
 
 @app.delete("/devices/{device_id}", status_code=204)
 def delete_device(device_id: str):
-    if device_id not in devices:
-        raise HTTPException(status_code=404, detail="Device not found")
+    result = app.state.devices.delete_one({"id": device_id})
 
-    del devices[device_id]
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Device not found")
 
 
 @app.post("/devices/{device_id}/arm", response_model=DeviceResponse)
 def arm_device(device_id: str):
-    if device_id not in devices:
+    device = app.state.devices.find_one_and_update(
+        {"id": device_id},
+        {"$set": {"armed": True}},
+        projection={"_id": 0},
+        return_document=ReturnDocument.AFTER,
+    )
+
+    if device is None:
         raise HTTPException(status_code=404, detail="Device not found")
 
-    device = devices[device_id]
-    device.armed = True
     return device
 
 
 @app.post("/devices/{device_id}/disarm", response_model=DeviceResponse)
 def disarm_device(device_id: str):
-    if device_id not in devices:
+    device = app.state.devices.find_one_and_update(
+        {"id": device_id},
+        {"$set": {"armed": False}},
+        projection={"_id": 0},
+        return_document=ReturnDocument.AFTER,
+    )
+
+    if device is None:
         raise HTTPException(status_code=404, detail="Device not found")
 
-    device = devices[device_id]
-    device.armed = False
     return device
