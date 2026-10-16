@@ -1,61 +1,134 @@
-# Smart Security REST API QA
+# Smart Security API — Backend QA Portfolio
 
-Learning lab for REST API validation, device lifecycle testing and state transitions.
-Devices are stored in process memory and disappear on restart. Authentication,
-authorization and database persistence are not implemented yet.
+Практичний навчальний проєкт, у якому я розробляю та тестую REST API для керування пристроями системи безпеки. На прикладі датчиків руху, відкриття дверей і диму я пройшов шлях від ручних HTTP-запитів до регресійних перевірок, роботи з базою даних і тестування відновлення після збою.
 
-## Run locally (Windows Git Bash)
+Мій основний фокус — Backend QA: перевірити поведінку API, зіставити відповідь із даними в базі, знайти причину помилки та доповнити тести після її виправлення.
 
-From this directory, using Python 3.10 or newer:
+## Інструменти, з якими я працював
+
+| Інструмент | Як використовував у проєкті |
+| --- | --- |
+| Python, FastAPI | Реалізація API для створення, читання, видалення та зміни стану пристроїв |
+| Pydantic | Валідація вхідних даних і моделей відповіді |
+| Uvicorn | Локальний запуск API та аналіз серверних логів |
+| Postman | Колекції запитів, змінні, JavaScript-перевірки, Collection Runner |
+| curl, Git Bash | Ручні запити, послідовності дій із пристроями та перевірки під час збоїв |
+| MongoDB, PyMongo | Збереження пристроїв, пошук, оновлення й видалення документів |
+| MongoDB Compass | Перевірка документів, індексів і фактичних змін у базі |
+| Swagger UI | Дослідження контракту та ручна перевірка ендпоінтів |
+| Git, VS Code | Робота з кодом, залежностями, історією змін і документацією |
+
+## Що я реалізував
+
+API підтримує повний сценарій роботи з тестовим пристроєм: створити, знайти, увімкнути або вимкнути охорону та видалити.
+
+| Метод | Ендпоінт | Призначення |
+| --- | --- | --- |
+| GET | `/health` | Перевірка доступності API |
+| POST | `/devices` | Створення пристрою |
+| GET | `/devices` | Отримання списку пристроїв |
+| GET | `/devices/{device_id}` | Отримання пристрою за ID |
+| POST | `/devices/{device_id}/arm` | Увімкнення охорони |
+| POST | `/devices/{device_id}/disarm` | Вимкнення охорони |
+| DELETE | `/devices/{device_id}` | Видалення пристрою |
+
+Спочатку дані зберігалися у Python-словнику. Пізніше я підключив MongoDB, щоб пристрої та їхній стан зберігалися після перезапуску API. Додав перевірку підключення при старті, унікальний індекс для ID пристрою та обробку втрати підключення до бази з відповіддю `503 Service Unavailable`.
+
+## Які завдання я виконував
+
+### Функціональне тестування API
+
+Перевіряв життєвий цикл пристрою: створення з відповіддю `201`, отримання через `GET`, видалення з порожньою відповіддю `204` та повторне звернення з очікуваним `404`. Зіставляв HTTP-статус, заголовки й тіло відповіді та перевіряв непідтримуваний метод через `405`.
+
+### Валідація та тест-дизайн
+
+Застосовував позитивні й негативні сценарії, класи еквівалентності та аналіз граничних значень. Для батареї перевіряв `-1`, `0`, `1`, `99`, `100`, `101`; окремо — рядок і boolean замість числа. Перевіряв відсутнє ім'я, назву з одних пробілів і видалення пробілів навколо коректної назви.
+
+Додатково порівнював список пристроїв до та після відхилених запитів, щоб переконатися: невалідні дані не змінюють стан системи.
+
+### Автоматичні перевірки в Postman
+
+Створив колекцію з чотирма наборами сценаріїв: Device lifecycle, Validation, Battery boundaries і State transitions. Використовував змінні для передавання згенерованого `device_id`, JavaScript assertions для перевірки відповідей та Runner для послідовних запусків.
+
+Для граничних значень налаштував вибір даних за номером ітерації. Передбачив видалення створених тестових пристроїв. Після переходу на MongoDB повторно запускав сценарії як регресію.
+
+### Перевірка станів і незалежності пристроїв
+
+Перевіряв переходи `armed=false → true → false` та читав пристрій після кожної зміни. Працював із двома пристроями одночасно: зміна стану й видалення одного не повинні впливати на інший.
+
+### Перевірка даних у MongoDB
+
+Зіставляв JSON-відповіді API з документами в Compass. Шукав пристрої за точним `id` і через `$in`, перевіряв оновлення поля `armed` та фактичне видалення документів. Розібрав різницю між публічним UUID `id` і внутрішнім MongoDB `_id`.
+
+### Тестування збоїв і відновлення
+
+Зупиняв локальну службу MongoDB при запущеному API та перевіряв поведінку запитів. Після відновлення бази повторював читання без перезапуску FastAPI.
+
+У сценарії Recovery Sensor підтвердив: під час недоступності бази API повертає `503`, після відновлення — `200`, а ID, батарея та стан охорони залишаються незмінними. Сценарій і результат записані в [scenario.md](scenario.md).
+
+## Приклади знайдених проблем і роботи з ними
+
+| Ситуація | Що виявив | Результат |
+| --- | --- | --- |
+| Непорожній список пристроїв після підключення MongoDB | Внутрішнє поле `_id` спричиняло помилку валідації відповіді та статус `500` | Поле виключено з результату читання; додано регресійний тест списку до видалення пристрою |
+| Недоступна MongoDB | Запит до пристроїв повертав необроблену `500` | Додано обробник помилки підключення; перевірено `503` і відновлення до `200` |
+| Навмисно змінена верхня межа батареї | API приймав `101`, хоча тест очікував `422` | Тест виявив внесений дефект; після повернення межі `100` ретест пройшов |
+| Змінені дані запиту в Postman | Тест очікував Door Sensor, а запит створював пристрій з іншою назвою | Відокремив розбіжність тестових даних від помилки API та узгодив дані з assertions |
+
+Важливий висновок із дефекту `_id`: успішна перевірка порожнього списку не гарантує коректну відповідь для списку з даними. Тому я додав перевірку, що створений пристрій присутній рівно один раз, а внутрішнє поле бази відсутнє у відповіді.
+
+## Результати перевірок
+
+| Набір | Успішні перевірки | Падіння |
+| --- | ---: | ---: |
+| Device lifecycle із перевіркою непорожнього списку | 16 | 0 |
+| Validation | 14 | 0 |
+| Battery boundaries — 6 ітерацій | 20 | 0 |
+| State transitions — сценарій зі створенням і видаленням | 13 | 0 |
+
+Це результати окремих зафіксованих запусків у Postman, а не одного спільного прогону. Кількість означає assertions, а не кількість HTTP-запитів. Окремо виконані ручні перевірки збереження даних, незалежності пристроїв і відновлення MongoDB.
+
+## Чого я навчився
+
+- Читати контракт API й перетворювати його на конкретні перевірки.
+- Підбирати тестові дані для звичайних, негативних і граничних сценаріїв.
+- Будувати послідовності запитів із передаванням даних та очищенням після тесту.
+- Аналізувати HTTP-відповіді, серверні логи та документи бази разом.
+- Відрізняти дефект застосунку від помилки тесту або недоступності середовища.
+- Перевіряти не лише статус відповіді, а й фактичну зміну даних.
+- Виконувати ретест виправлення та додавати регресійну перевірку.
+- Розрізняти доступність процесу API та доступність його залежностей: `/health` може відповідати `200`, коли база недоступна.
+
+## Матеріали проєкту
+
+- [main.py](main.py) — реалізація API та інтеграція з MongoDB.
+- [requirements.txt](requirements.txt) — Python-залежності.
+- [postman/](postman/) — колекція, скрипти перевірок і тестові дані.
+- [qa-docs/bug-reports.md](qa-docs/bug-reports.md) — опис навчального дефекту валідації батареї.
+- [qa-docs/test-report.md](qa-docs/test-report.md) — історичний звіт початкового етапу зі сховищем у пам'яті.
+- [scenario.md](scenario.md) — сценарій відновлення MongoDB зі збереженням стану пристрою.
+
+## Як запустити локально
+
+Потрібні Python 3.10+ і запущена MongoDB на `mongodb://127.0.0.1:27017`. API використовує базу `smart_security` та колекцію `devices`.
+
+З кореня репозиторію, у Windows Git Bash:
 
 ```bash
+cd 01-rest-api-testing
 python -m venv .venv
 source .venv/Scripts/activate
 python -m pip install -r requirements.txt
 python -m uvicorn main:app --reload
 ```
 
-Use http://127.0.0.1:8000/docs for Swagger UI and GET /health for a basic check.
-Dependencies above pin the directly used packages, not all transitive dependencies.
+Swagger UI: <http://127.0.0.1:8000/docs>. У другому терміналі:
 
-## API contract
+```bash
+curl -i http://127.0.0.1:8000/health
+curl -i http://127.0.0.1:8000/devices
+```
 
-- POST /devices: 201; requires name, type and battery; rejects extra fields.
-- name: strict string, trimmed before checking length 3-30 inclusive.
-- type: motion, door or smoke.
-- battery: strict integer from 0 to 100 inclusive.
-- id is generated by the server; armed starts as false.
-- Invalid input: 422. Unknown device: 404.
-- GET /devices and GET /devices/{id}: 200.
-- DELETE /devices/{id}: 204 with an empty body.
-- POST /devices/{id}/arm and /disarm: 200 with the updated device.
-  Repeated commands retain the requested state.
+Для Postman встановіть `base_url=http://127.0.0.1:8000`. Запускайте набори окремо: Battery boundaries — 6 ітерацій, решта — 1. Граничні дані читаються зі змінної `battery_cases`, а не автоматично з JSON-файлу.
 
-## Postman
-
-The postman directory contains native Postman YAML resources.
-.postman/resources.yaml associates this local project with its existing workspace;
-other users should choose their own workspace when opening the project.
-
-Run folders separately with iteration data set to None:
-
-| Folder | Iterations | Purpose |
-| --- | ---: | --- |
-| 01 - Device lifecycle | 1 | Create, retrieve, delete and verify absence |
-| 02 - Validation | 1 | Invalid inputs and unchanged device list |
-| 03 - Battery boundaries | 6 | -1, 0, 1, 99, 100, 101 with cleanup |
-| 04 - State transitions | 1 | Create, arm, read, disarm, read, delete |
-
-The boundary script reads battery_cases from collection variables, indexed by
-pm.info.iteration. It does not load battery-boundaries.json at runtime. Keep the
-JSON file and collection variable synchronized. No paid data-file feature is needed.
-
-State transitions is a six-request scenario without repeat loops. This folder's
-run has not yet been recorded in the QA report. Do not assume the entire collection
-can use a single iteration count for all folders.
-
-## QA evidence
-
-See qa-docs/test-report.md for historical runs and qa-docs/bug-reports.md for the
-intentionally introduced and fixed battery validation defect. The results are
-recorded observations, not claims that every API scenario is covered.
+Для відтворення результатів перевірте Run order: `List contains created device` має йти одразу після створення, до видалення. Поточна папка State transitions містить чотири запити зміни й читання стану; повний сценарій потребує створення пристрою перед ними та видалення після них. Зафіксовані 13 перевірок отримано для повного сценарію.
