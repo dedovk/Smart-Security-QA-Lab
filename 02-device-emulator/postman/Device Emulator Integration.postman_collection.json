@@ -1,0 +1,330 @@
+{
+  "info": {
+    "name": "02 — Device Emulator Integration",
+    "description": "Cross-service workflow covering provisioning, arming, offline handling, recovery, and cleanup.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000"
+    },
+    {
+      "key": "emulator_url",
+      "value": "http://127.0.0.1:8001"
+    },
+    {
+      "key": "device_id",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Create device through Smart Security API",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Postman Integration Sensor\",\n  \"type\": \"door\",\n  \"battery\": 75\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": "{{base_url}}/devices"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.unset('device_id');",
+              "pm.test('Device is created with 201', function () { pm.response.to.have.status(201); });",
+              "if (pm.response.code === 201) {",
+              "  const device = pm.response.json();",
+              "  pm.test('New device starts disarmed', function () {",
+              "    pm.expect(device.name).to.eql('Postman Integration Sensor');",
+              "    pm.expect(device.armed).to.eql(false);",
+              "    pm.expect(device.id).to.be.a('string').and.not.empty;",
+              "  });",
+              "  pm.collectionVariables.set('device_id', device.id);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Device is registered in emulator",
+      "request": {
+        "method": "GET",
+        "url": "{{emulator_url}}/devices/{{device_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Emulator has the new device', function () { pm.response.to.have.status(200); });",
+              "if (pm.response.code === 200) {",
+              "  const device = pm.response.json();",
+              "  pm.test('Emulator state starts online and disarmed', function () {",
+              "    pm.expect(device.id).to.eql(pm.collectionVariables.get('device_id'));",
+              "    pm.expect(device.armed).to.eql(false);",
+              "    pm.expect(device.online).to.eql(true);",
+              "  });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Arm device through Smart Security API",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/devices/{{device_id}}/arm"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Arm command succeeds', function () { pm.response.to.have.status(200); });",
+              "if (pm.response.code === 200) pm.test('API reports armed state', function () { pm.expect(pm.response.json().armed).to.eql(true); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 Emulator reflects armed state",
+      "request": {
+        "method": "GET",
+        "url": "{{emulator_url}}/devices/{{device_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Emulator confirms armed state', function () {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().armed).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 Simulate device going offline",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"online\": false\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": "{{emulator_url}}/_test/devices/{{device_id}}/availability"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Device is marked offline', function () {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().online).to.eql(false);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 Disarm command fails cleanly while offline",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/devices/{{device_id}}/disarm"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Offline command returns 503', function () { pm.response.to.have.status(503); });",
+              "pm.test('Error explains device service is unavailable', function () {",
+              "  pm.expect(pm.response.json().detail).to.eql('Device service temporarily unavailable');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 API retains its last confirmed state",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/devices/{{device_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('API still has the device armed', function () {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().armed).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 Restore device connectivity",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"online\": true\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": "{{emulator_url}}/_test/devices/{{device_id}}/availability"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Device is online again', function () {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().online).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 Disarm command succeeds after recovery",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/devices/{{device_id}}/disarm"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Disarm command succeeds after recovery', function () {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().armed).to.eql(false);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 Emulator reflects disarmed state",
+      "request": {
+        "method": "GET",
+        "url": "{{emulator_url}}/devices/{{device_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Emulator confirms disarmed state', function () {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().armed).to.eql(false);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 Delete device through Smart Security API",
+      "request": {
+        "method": "DELETE",
+        "url": "{{base_url}}/devices/{{device_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Delete returns an empty 204 response', function () {",
+              "  pm.response.to.have.status(204);",
+              "  pm.expect(pm.response.text()).to.eql('');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 Deleted device is absent from API",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/devices/{{device_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Deleted device returns 404 from API', function () {",
+              "  pm.response.to.have.status(404);",
+              "  pm.expect(pm.response.json().detail).to.eql('Device not found');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13 Deleted device is absent from emulator",
+      "request": {
+        "method": "GET",
+        "url": "{{emulator_url}}/devices/{{device_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Deleted device returns 404 from emulator', function () {",
+              "  pm.response.to.have.status(404);",
+              "  pm.expect(pm.response.json().detail).to.eql('Device not found');",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

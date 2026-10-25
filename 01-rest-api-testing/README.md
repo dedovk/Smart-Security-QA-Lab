@@ -98,6 +98,26 @@ API підтримує повний сценарій роботи з тесто�
 | `tests/test_devices.py` | Створення, читання, зміни стану, незалежність пристроїв, список без `_id`, повторні команди та наскрізний сценарій підключення датчиків |
 | `tests/test_battery.py` | Межі батареї від `-1` до `101`, позитивні й негативні значення |
 | `tests/test_validation.py` | Неправильні типи, відсутні та зайві поля, межі довжини назви |
+
+## Інтеграція з Device Emulator
+
+У блоці `02-device-emulator` працює окремий сервіс віртуальних датчиків на порту `8001`. Основний API на `8000` реєструє в ньому новий датчик, передає йому команди `arm`/`disarm` та видаляє його під час видалення запису. Відповідь емулятора є джерелом істини для виконання команди; MongoDB оновлюється після успішної відповіді.
+
+Для локального запуску потрібні MongoDB та обидва HTTP-сервіси:
+
+```powershell
+# Terminal 1 — emulator
+cd 02-device-emulator
+.\.venv\Scripts\Activate.ps1
+python -m uvicorn main:app --reload --port 8001
+
+# Terminal 2 — main API
+cd 01-rest-api-testing
+.\.venv\Scripts\Activate.ps1
+python -m uvicorn main:app --reload --port 8000
+```
+
+URL емулятора можна перевизначити змінною середовища `DEVICE_EMULATOR_URL`. Якщо емулятор недоступний або пристрій offline, основний API повертає `503` замість необробленої помилки. Якщо процес емулятора перезапустився і втратив свій стан, наступна команда `arm` або `disarm` повторно реєструє пристрій перед виконанням команди.
 | `tests/test_missing_device.py` | `404` для GET, DELETE, arm і disarm невідомого ID |
 | `tests/conftest.py` | Спільні HTTP-клієнт і fixtures для створення та очищення тестових пристроїв |
 
@@ -128,7 +148,7 @@ API підтримує повний сценарій роботи з тесто�
 
 ## Як запустити локально
 
-Потрібні Python 3.10+ і запущена MongoDB на `mongodb://127.0.0.1:27017`. API використовує базу `smart_security` та колекцію `devices`.
+Потрібні Python 3.10+, MongoDB на `mongodb://127.0.0.1:27017` і Device Emulator із блоку `02-device-emulator` на порту `8001`. API використовує базу `smart_security` та колекцію `devices`.
 
 З кореня репозиторію, у Windows Git Bash:
 
@@ -139,6 +159,8 @@ source .venv/Scripts/activate
 python -m pip install -r requirements.txt
 python -m uvicorn main:app --reload
 ```
+
+Перед запуском основного API запустіть емулятор в окремому терміналі; інструкції є в [README блоку 02](../02-device-emulator/README.md).
 
 Swagger UI: <http://127.0.0.1:8000/docs>. У другому терміналі:
 
